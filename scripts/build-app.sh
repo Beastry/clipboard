@@ -56,6 +56,7 @@ cp Clipboard/Info.plist "$APP/Contents/Info.plist"
 
 swiftc \
   -parse-as-library \
+  -swift-version 5 \
   -sdk "$SDK" \
   -target "$TARGET" \
   Clipboard/ClipboardApp.swift \

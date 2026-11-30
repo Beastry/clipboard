@@ -40,9 +40,9 @@ open build/Clipboard.app
 
 `scripts/build-app.sh` 用 `swiftc` 编译上述两个 Swift 文件，把 `Clipboard/Info.plist` 放进 `build/Clipboard.app`，再做临时签名。plist 中的 Bundle ID 是 `app.beastry.clipboard`。
 
-A successful launch shows a window titled Clipboard. Its content size is 480×280 points, so the frame reported by the window server should be at least that large. The body states that the name is provisional and that clipboard history is not implemented. When that view appears, the process logs `clipboard-skeleton: window appeared`.
+A successful launch shows one window titled Clipboard. The content size is 480×280 points and the window origin is (240, 240), so the frame is larger than the content by the title bar. The body states that the name is provisional and that clipboard history is not implemented. On launch the process logs `clipboard-skeleton: window appeared frame=...` with that frame.
 
-启动成功后会出现标题为 Clipboard 的窗口，内容区为 480×280 点，窗口服务器报告的外框应至少有这么大。正文会写明名称是暂定的、剪贴板历史尚未实现。该视图出现时，进程会记下 `clipboard-skeleton: window appeared`。
+启动成功后会出现一个标题为 Clipboard 的窗口。内容区为 480×280 点，原点在 (240, 240)，外框会再加上标题栏的高度。正文会写明名称是暂定的、剪贴板历史尚未实现。启动时进程会记下 `clipboard-skeleton: window appeared frame=...`，其中包含该外框。
 
 ### Optional: Xcode.app / 可选
 
