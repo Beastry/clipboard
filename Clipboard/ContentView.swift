@@ -20,8 +20,3 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
-
-#Preview {
-    ContentView()
-        .frame(width: 480, height: 280)
-}

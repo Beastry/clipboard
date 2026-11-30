@@ -17,43 +17,38 @@ A license has not been chosen. That decision is left to the maintainer.
 ## Requirements / 环境
 
 - macOS 14 or later
-- Xcode 15 or later
+- Xcode Command Line Tools (`swiftc`, `xcrun` or the Command Line Tools macOS SDK, and `codesign`)
 
-No Apple Developer account is required. The target uses an ad-hoc signature (`CODE_SIGN_IDENTITY = -`, "Sign to Run Locally") so the app can launch on the same Mac. This repository does not contain signing certificates, notarization keys, Sparkle keys, update feeds, or release configuration.
+Full Xcode.app is not required. The local build does not call `xcodebuild`.
 
-不需要 Apple Developer 账号。工程使用临时签名（ad-hoc，`CODE_SIGN_IDENTITY = -`，即 Sign to Run Locally），以便在同一台 Mac 上启动。仓库中没有签名证书、公证密钥、Sparkle 密钥、更新源或发布配置。
+不需要完整的 Xcode.app。本地构建不调用 `xcodebuild`。
+
+No Apple Developer account is required. `scripts/build-app.sh` ad-hoc signs the app with `codesign --sign -` so it can launch on the same Mac. This repository does not contain signing certificates, notarization keys, Sparkle keys, update feeds, or release configuration.
+
+不需要 Apple Developer 账号。`scripts/build-app.sh` 使用 `codesign --sign -` 做临时签名（ad-hoc），以便在同一台 Mac 上启动。仓库中没有签名证书、公证密钥、Sparkle 密钥、更新源或发布配置。
 
 ## Build and launch / 构建并启动
 
 From the repository root / 在仓库根目录执行：
 
 ```bash
-xcodebuild \
-  -project Clipboard.xcodeproj \
-  -scheme Clipboard \
-  -configuration Debug \
-  -destination 'platform=macOS' \
-  -derivedDataPath build \
-  CODE_SIGN_IDENTITY="-" \
-  CODE_SIGN_STYLE=Manual \
-  DEVELOPMENT_TEAM="" \
-  AD_HOC_CODE_SIGNING_ALLOWED=YES \
-  build
-
-open build/Build/Products/Debug/Clipboard.app
+scripts/build-app.sh
+open build/Clipboard.app
 ```
 
-You can also open `Clipboard.xcodeproj` in Xcode and run the **Clipboard** scheme (Product > Run). Leave the team unset so signing stays ad-hoc.
+`scripts/build-app.sh` compiles `Clipboard/ClipboardApp.swift` and `Clipboard/ContentView.swift` with `swiftc`, copies `Clipboard/Info.plist` into `build/Clipboard.app`, and ad-hoc signs that bundle. The bundle identifier in the plist is `app.beastry.clipboard`.
 
-也可以用 Xcode 打开 `Clipboard.xcodeproj`，运行 **Clipboard** scheme（Product > Run）。不要选择 Development Team，以保持临时签名。
-
-The bundle identifier is `app.beastry.clipboard`.
-
-Bundle ID 为 `app.beastry.clipboard`。
+`scripts/build-app.sh` 用 `swiftc` 编译上述两个 Swift 文件，把 `Clipboard/Info.plist` 放进 `build/Clipboard.app`，再做临时签名。plist 中的 Bundle ID 是 `app.beastry.clipboard`。
 
 A successful launch shows a window titled Clipboard. The window states that the name is provisional and that clipboard history is not implemented.
 
 启动成功后会出现标题为 Clipboard 的窗口，并写明名称是暂定的、剪贴板历史尚未实现。
+
+### Optional: Xcode.app / 可选
+
+If Xcode.app is installed, open `Clipboard.xcodeproj` and run the **Clipboard** scheme. `xcodebuild` needs Xcode.app. Command Line Tools alone cannot run `xcodebuild`. Leave the development team unset; the project is set to ad-hoc signing.
+
+若已安装 Xcode.app，可打开 `Clipboard.xcodeproj` 并运行 **Clipboard** scheme。`xcodebuild` 需要 Xcode.app，仅有 Command Line Tools 时无法运行。不要选择 Development Team；工程配置为临时签名。
 
 ## Out of scope / 不在本骨架内
 
