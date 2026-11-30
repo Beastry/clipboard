@@ -8,5 +8,6 @@ struct ClipboardApp: App {
             ContentView()
         }
         .defaultSize(width: 480, height: 280)
+        .windowResizability(.contentMinSize)
     }
 }

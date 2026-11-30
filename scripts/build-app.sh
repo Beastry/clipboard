@@ -61,6 +61,7 @@ swiftc \
   Clipboard/ClipboardApp.swift \
   Clipboard/ContentView.swift \
   -framework SwiftUI \
+  -framework AppKit \
   -o "$APP/Contents/MacOS/Clipboard"
 
 # Ad-hoc signature for launch on this Mac. This does not use a certificate.
