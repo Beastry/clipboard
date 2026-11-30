@@ -10,8 +10,17 @@ permissions:
   contents: read
 
 jobs:
+  swiftc:
+    name: scripts/build-app.sh
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with swiftc
+        run: scripts/build-app.sh
+
   xcodebuild:
     name: xcodebuild
+    needs: swiftc
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,11 +35,3 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
-
-  swiftc:
-    name: scripts/build-app.sh
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build with swiftc
-        run: scripts/build-app.sh
