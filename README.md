@@ -50,6 +50,12 @@ If Xcode.app is installed, open `Clipboard.xcodeproj` and run the **Clipboard** 
 
 若已安装 Xcode.app，可打开 `Clipboard.xcodeproj` 并运行 **Clipboard** scheme。`xcodebuild` 需要 Xcode.app，仅有 Command Line Tools 时无法运行。不要选择 Development Team；工程配置为临时签名。
 
+## Continuous integration / 持续集成
+
+`.github/workflows/macos-build.yml` compiles this skeleton on a GitHub-hosted macOS runner. It runs `xcodebuild` for `Clipboard.xcodeproj` with code signing disabled for that compile, and it runs `scripts/build-app.sh`. A green run only means those commands compiled. It does not launch the app, and it does not replace a real-Mac window or smoke check.
+
+`.github/workflows/macos-build.yml` 在 GitHub 托管的 macOS 运行器上编译本骨架。它会用关闭代码签名的 `xcodebuild` 构建 `Clipboard.xcodeproj`，并运行 `scripts/build-app.sh`。检查变绿只表示这两条命令编译成功。它不会启动应用，也不能代替在真实 Mac 上对窗口做的冒烟验证。
+
 ## Out of scope / 不在本骨架内
 
 - Clipboard history, sync, search, and pinned snippets
