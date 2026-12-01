@@ -1,0 +1,366 @@
+import AppKit
+import SwiftUI
+
+final class HistorySession: ObservableObject {
+    @Published var selectedID: UUID?
+    @Published var accessibilityTrusted = false
+    @Published var pasteBlocked = false
+    @Published var noPreviousApp = false
+    @Published var activationFailed = false
+    @Published var keyEventFailed = false
+    @Published var pasteboardWriteFailed = false
+    @Published var settingsOpenFailed = false
+    @Published var hotKeyFailureStatus: Int?
+    @Published var confirmingClear = false
+}
+
+/// History panel. No search field and no filter: the list is the capped history, newest first.
+struct HistoryPanelView: View {
+    @ObservedObject var store: ClipboardHistoryStore
+    @ObservedObject var session: HistorySession
+    var onPaste: (ClipboardItem) -> Void
+    var onClear: () -> Void
+    var onQuit: () -> Void
+    var onRequestPermission: () -> Void
+    var onOpenSettings: () -> Void
+
+    @State private var hoveredID: UUID?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            hint
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+
+            Divider()
+
+            list
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            footer
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, session.accessibilityTrusted && session.hotKeyFailureStatus == nil ? 14 : 8)
+
+            if session.hotKeyFailureStatus != nil {
+                hotKeyBanner
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, session.accessibilityTrusted ? 12 : 0)
+            }
+
+            if showsNotice {
+                noticeBanner
+                    .padding(12)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("clipboard.history")
+        .onAppear(perform: alignSelection)
+        .onChange(of: store.items.count) { _, _ in
+            alignSelection()
+        }
+        .onChange(of: store.items.first?.id) { _, _ in
+            alignSelection()
+        }
+    }
+
+    private var hint: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Click a row to paste into the previous app.")
+                .font(.subheadline)
+            Text("⌃⌥V opens this panel · ↑↓ move · Return pastes · Esc closes")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("点击一行即可粘贴到上一个应用。⌃⌥V 打开此面板。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var list: some View {
+        Group {
+            if store.items.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Nothing copied yet")
+                        .font(.headline)
+                    Text("Copy text in another app and it will be listed here.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("在其他应用里复制文字后，会显示在这里。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .accessibilityIdentifier("clipboard.history.empty")
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) {
+                            ForEach(store.items) { item in
+                                row(item)
+                                    .id(item.id)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                    }
+                    .onAppear {
+                        guard let id = session.selectedID else { return }
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                    .onChange(of: session.selectedID) { _, id in
+                        guard let id else { return }
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ item: ClipboardItem) -> some View {
+        let selected = session.selectedID == item.id
+        let hovered = hoveredID == item.id
+        return Button {
+            session.selectedID = item.id
+            onPaste(item)
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(selected ? Color.accentColor : Color.clear)
+                    .frame(width: 3)
+                    .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(rowPreview(item.text))
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 8) {
+                        Text(item.copiedAt, style: .relative)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if item.truncated {
+                            Text("Shortened · 已截短")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+                .padding(.trailing, 8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(rowFill(selected: selected, hovered: hovered))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusEffectDisabled()
+        .onHover { hovering in
+            hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
+        }
+        .accessibilityLabel(Text(String(item.text.prefix(200))))
+        .accessibilityHint(Text("Paste into the previous app"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("clipboard.history.row")
+        .help("Paste into the previous app")
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if session.confirmingClear {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Clear history on this Mac?")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Deletes the saved list. Does not clear the system pasteboard.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("会删除已保存的列表，不会清空系统剪贴板。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button("Clear history", role: .destructive) {
+                            session.confirmingClear = false
+                            onClear()
+                        }
+                        .controlSize(.small)
+                        Button("Cancel") {
+                            session.confirmingClear = false
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("\(store.items.count) / \(ClipboardHistoryLimits.maxItems)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    Spacer(minLength: 8)
+                    Button("Clear") {
+                        session.confirmingClear = true
+                    }
+                    .controlSize(.small)
+                    .disabled(store.items.isEmpty)
+                    Button("Quit") {
+                        onQuit()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private var hotKeyBanner: some View {
+        let status = session.hotKeyFailureStatus ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Control-Option-V is unavailable (status \(status)). Use the menu bar icon.")
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("全局快捷键不可用，请使用菜单栏图标。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+        )
+        .accessibilityIdentifier("clipboard.history.hotkey")
+    }
+
+    private var noticeBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !session.accessibilityTrusted {
+                Text("Accessibility is required to paste")
+                    .font(.subheadline.weight(.semibold))
+                Text("需要辅助功能权限才能自动粘贴。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("System Settings → Privacy & Security → Accessibility → turn on Clipboard for the app you launched.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("That permission lets Clipboard send Command-V. Input Monitoring is not requested. After a rebuild, remove the old entry, add the new Clipboard.app, then quit and reopen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if session.pasteboardWriteFailed {
+                Text("Could not put this item on the system pasteboard.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("无法写入系统剪贴板。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if session.pasteBlocked {
+                Text("Not pasted. This item is on the system pasteboard. Close this panel and press ⌘V in the other app, or grant Accessibility and select it again.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("没有自动粘贴。内容已放回系统剪贴板。关闭此面板后，在目标应用按 ⌘V。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if session.noPreviousApp {
+                Text("No previous app is recorded yet. The text is on the system pasteboard.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("尚未记录上一个应用。文字已在系统剪贴板上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if session.activationFailed {
+                Text("Could not switch to the previous app. The text is on the system pasteboard; press ⌘V there.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("无法切回上一个应用。文字已在系统剪贴板上，请在那里按 ⌘V。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if session.keyEventFailed {
+                Text("Could not create the Command-V event. The text is on the system pasteboard.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("无法发送 Command-V。文字已在系统剪贴板上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if session.settingsOpenFailed {
+                Text("Could not open System Settings. Open Privacy & Security → Accessibility yourself.")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !session.accessibilityTrusted {
+                HStack(spacing: 8) {
+                    Button("Request Permission") {
+                        onRequestPermission()
+                    }
+                    .controlSize(.small)
+                    Button("Open Settings") {
+                        onOpenSettings()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.orange.opacity(0.14))
+        )
+        .accessibilityIdentifier("clipboard.history.permission")
+    }
+
+    private var showsNotice: Bool {
+        !session.accessibilityTrusted
+            || session.pasteBlocked
+            || session.pasteboardWriteFailed
+            || session.noPreviousApp
+            || session.activationFailed
+            || session.keyEventFailed
+    }
+
+    /// Display-only prefix. Paste still uses the stored string, which may be longer.
+    private func rowPreview(_ text: String) -> String {
+        let limit = 400
+        guard text.count > limit else { return text }
+        return String(text.prefix(limit))
+    }
+
+    private func rowFill(selected: Bool, hovered: Bool) -> Color {
+        if selected {
+            return Color.accentColor.opacity(0.16)
+        }
+        if hovered {
+            return Color.primary.opacity(0.05)
+        }
+        return Color.clear
+    }
+
+    private func alignSelection() {
+        let ids = store.items.map(\.id)
+        if let selectedID = session.selectedID, ids.contains(selectedID) {
+            return
+        }
+        session.selectedID = ids.first
+    }
+}
