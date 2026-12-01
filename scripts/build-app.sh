@@ -54,15 +54,29 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp Clipboard/Info.plist "$APP/Contents/Info.plist"
 
+# Carbon: Control-Option-V via RegisterEventHotKey (not an event tap).
+# ApplicationServices: Accessibility trust check for synthetic Command-V.
+# CoreGraphics: CGEvent used to post that keystroke.
+SOURCES=(
+  Clipboard/ClipboardApp.swift
+  Clipboard/ClipboardHistoryStore.swift
+  Clipboard/GlobalHotKey.swift
+  Clipboard/HistoryPanelView.swift
+  Clipboard/PasteboardMonitor.swift
+  Clipboard/PasteService.swift
+)
+
 swiftc \
   -parse-as-library \
   -swift-version 5 \
   -sdk "$SDK" \
   -target "$TARGET" \
-  Clipboard/ClipboardApp.swift \
-  Clipboard/ContentView.swift \
+  "${SOURCES[@]}" \
   -framework SwiftUI \
   -framework AppKit \
+  -framework Carbon \
+  -framework ApplicationServices \
+  -framework CoreGraphics \
   -o "$APP/Contents/MacOS/Clipboard"
 
 # Ad-hoc signature for launch on this Mac. This does not use a certificate.
