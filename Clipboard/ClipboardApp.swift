@@ -250,7 +250,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             session.settingsOpenFailed = false
             session.confirmingClear = false
             session.searchText = ""
-            session.selectedID = store.items.first?.id
+            // Latest copy, which may sit below pinned rows. Return still pastes this row.
+            session.selectedID = ClipboardHistoryOrder.mostRecentlyCopied(in: store.items)?.id
         }
         position(anchor: anchor)
         NSApp.activate()
