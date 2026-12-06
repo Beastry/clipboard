@@ -3,6 +3,10 @@ import SwiftUI
 
 final class HistorySession: ObservableObject {
     @Published var selectedID: UUID?
+    /// Raw filter-field text. Not persisted and never logged. See `ClipboardHistorySearch`.
+    @Published var searchText = ""
+    /// Bumped each time the panel is shown so the filter field can become first responder.
+    @Published var focusSearchToken = 0
     @Published var accessibilityTrusted = false
     @Published var pasteBlocked = false
     @Published var noPreviousApp = false
@@ -14,7 +18,9 @@ final class HistorySession: ObservableObject {
     @Published var confirmingClear = false
 }
 
-/// History panel. No search field and no filter: the list is the capped history, newest first.
+/// History panel. The list is an in-memory filter of `store.items` (newest first).
+/// An empty query shows the full capped history. Keyboard handling for Return, Esc,
+/// and the arrow keys lives in `AppDelegate` so it still applies while this field is focused.
 struct HistoryPanelView: View {
     @ObservedObject var store: ClipboardHistoryStore
     @ObservedObject var session: HistorySession
@@ -25,6 +31,11 @@ struct HistoryPanelView: View {
     var onOpenSettings: () -> Void
 
     @State private var hoveredID: UUID?
+    @FocusState private var searchFieldFocused: Bool
+
+    private var visibleItems: [ClipboardItem] {
+        ClipboardHistorySearch.filtered(store.items, query: session.searchText)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,6 +45,11 @@ struct HistoryPanelView: View {
                 .padding(.bottom, 12)
 
             Divider()
+
+            searchField
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 10)
 
             list
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -60,6 +76,7 @@ struct HistoryPanelView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("clipboard.history")
+        .defaultFocus($searchFieldFocused, true)
         .onAppear(perform: alignSelection)
         .onChange(of: store.items.count) { _, _ in
             alignSelection()
@@ -67,21 +84,71 @@ struct HistoryPanelView: View {
         .onChange(of: store.items.first?.id) { _, _ in
             alignSelection()
         }
+        .onChange(of: session.searchText) { _, _ in
+            alignSelection()
+        }
+        .onChange(of: session.focusSearchToken) { _, _ in
+            searchFieldFocused = true
+            DispatchQueue.main.async {
+                searchFieldFocused = true
+            }
+        }
     }
 
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Click a row to paste into the previous app.")
+            Text("Type to filter saved text. Click a row to paste into the previous app.")
                 .font(.subheadline)
-            Text("⌃⌥V opens this panel · ↑↓ move · Return pastes · Esc closes")
+            Text("输入关键字过滤已保存的文字。点击一行即可粘贴到上一个应用。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("点击一行即可粘贴到上一个应用。⌃⌥V 打开此面板。")
+            Text("⌃⌥V opens this panel · ↑↓ move · Return pastes · Esc closes")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var searchField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Filter · 过滤")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Filter saved text · 过滤", text: $session.searchText)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1)
+                    .focused($searchFieldFocused)
+                    .autocorrectionDisabled(true)
+                    .accessibilityLabel("Filter history")
+                    .accessibilityHint("Show saved items whose text contains this keyword. Clear the field to show every saved item.")
+                    .accessibilityIdentifier("clipboard.history.search")
+                if !session.searchText.isEmpty {
+                    Button {
+                        session.searchText = ""
+                        searchFieldFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear filter")
+                    .accessibilityIdentifier("clipboard.history.search.clear")
+                    .help("Clear filter")
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+        }
     }
 
     private var list: some View {
@@ -100,11 +167,27 @@ struct HistoryPanelView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .accessibilityIdentifier("clipboard.history.empty")
+            } else if visibleItems.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("No matches")
+                        .font(.headline)
+                    Text("No saved text contains this filter. Clear the field to show the full history.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("没有包含该关键字的已保存文字。清空输入框可显示全部历史。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .accessibilityIdentifier("clipboard.history.noMatches")
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 4) {
-                            ForEach(store.items) { item in
+                            ForEach(visibleItems) { item in
                                 row(item)
                                     .id(item.id)
                             }
@@ -206,7 +289,7 @@ struct HistoryPanelView: View {
                 }
             } else {
                 HStack(alignment: .center, spacing: 12) {
-                    Text("\(store.items.count) / \(ClipboardHistoryLimits.maxItems)")
+                    Text(countLabel)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -356,11 +439,18 @@ struct HistoryPanelView: View {
         return Color.clear
     }
 
-    private func alignSelection() {
-        let ids = store.items.map(\.id)
-        if let selectedID = session.selectedID, ids.contains(selectedID) {
-            return
+    private var countLabel: String {
+        let cap = ClipboardHistoryLimits.maxItems
+        if ClipboardHistorySearch.isActive(session.searchText) {
+            return "\(visibleItems.count) matching · \(store.items.count) / \(cap)"
         }
-        session.selectedID = ids.first
+        return "\(store.items.count) / \(cap)"
+    }
+
+    private func alignSelection() {
+        let aligned = ClipboardHistorySearch.alignedSelection(current: session.selectedID, in: visibleItems)
+        if session.selectedID != aligned {
+            session.selectedID = aligned
+        }
     }
 }

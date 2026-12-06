@@ -14,9 +14,9 @@ The earlier skeleton opened one window at launch. That window is gone. Launch le
 
 早先的骨架会在启动时打开一个窗口。那个窗口已经去掉。启动后只有菜单栏图标，没有窗口。历史面板从该图标或全局快捷键 Control-Option-V 打开。关掉面板不会退出应用。
 
-There is no search field and no filter. The list is the saved history, newest first.
+The history panel includes a filter field. Typing shows only saved plain-text items whose full stored text contains that keyword. Clearing the field shows the full history again, newest first. Filtering is local and in memory. It is not a search engine, and it does not use an account, the network, or sync.
 
-没有搜索框，也没有过滤。列表就是已保存的历史，最新的在最上面。
+历史面板有一个过滤框。输入关键字后，只显示已保存纯文本里完整内容包含该关键字的条目。清空输入框后，重新显示完整历史，最新的在最上面。过滤只在本机内存中进行。它不是搜索引擎，也不使用账号、网络或同步。
 
 A license has not been chosen. That decision is left to the maintainer.
 
@@ -86,29 +86,61 @@ If Xcode.app is installed, open `Clipboard.xcodeproj` and run the **Clipboard** 
 
 1. Launch the app and leave it running.
 2. Copy plain text in any app. Within about half a second it is added to history. If plain text is already on the pasteboard at launch and is not stored yet, it is added once. A string that is already stored keeps its previous timestamp.
-3. Open the panel from the menu bar or press Control-Option-V.
-4. Click a row, or press Return. The app writes that text to the system pasteboard, returns to the previously frontmost app, waits 0.15 seconds, and posts Command-V.
+3. Open the panel from the menu bar or press Control-Option-V. Each time the panel opens, the filter field is cleared and focused, and the newest item is selected.
+4. Type in the filter field to show only matching saved items, or leave it empty to see the full history. Click a visible row, or press Return. The app writes that text to the system pasteboard, returns to the previously frontmost app, waits 0.15 seconds, and posts Command-V.
 
 1. 启动应用并让它保持运行。
 2. 在任意应用中复制纯文本。大约半秒内会进入历史。若启动时剪贴板上已有纯文本且尚未保存，会追加一次。已经保存过的同一段文字会保留原来的时间戳。
-3. 从菜单栏打开面板，或按 Control-Option-V。
-4. 点击一行，或按 Return。应用把该文字写入系统剪贴板，切回之前的前台应用，等待 0.15 秒，再发送 Command-V。
+3. 从菜单栏打开面板，或按 Control-Option-V。每次打开都会清空过滤框、把焦点放在该框上，并选中最新的一项。
+4. 在过滤框中输入关键字，列表只保留匹配的已保存条目；留空则显示完整历史。点击可见的一行，或按 Return。应用把该文字写入系统剪贴板，切回之前的前台应用，等待 0.15 秒，再发送 Command-V。
 
-Up and Down move the selection. Esc closes the panel and returns to the previous app. The newest item is selected each time the panel opens.
+Up and Down move the selection among the visible rows, including while the filter field is focused. Left and Right move the caret in that field. Return pastes the selected visible row. Esc closes the panel and returns to the previous app. While an input method is composing marked text, Return, Esc, and the arrow keys are left to that input method: Return confirms the composition, and Esc cancels it instead of closing the panel. The next Esc, once nothing is being composed, closes the panel.
 
-上下键移动选择。Esc 关闭面板并回到上一个应用。每次打开面板都会选中最新的一项。
+上下键在可见行之间移动选择，过滤框处于焦点时也是如此。左右键移动过滤框里的光标。Return 粘贴当前选中的可见行。Esc 关闭面板并回到上一个应用。输入法正在组合标记文本时，Return、Esc 和方向键交给输入法：Return 确认组合，Esc 取消组合而不会关闭面板。组合结束后，再按一次 Esc 才会关闭面板。
 
-Only plain text is stored (`NSPasteboard.PasteboardType.string`). Images, files, and other types without a plain-text value are ignored. Items marked with the pasteboard type `org.nspasteboard.ConcealedType` are skipped and are not written to the history file or to the log.
+Only plain text is stored (`NSPasteboard.PasteboardType.string`). Images, files, and other types without a plain-text value are ignored. Items marked with the pasteboard type `org.nspasteboard.ConcealedType` are skipped and are not written to the history file or to the log. They never enter the in-memory list, so the filter cannot show them.
 
-只保存纯文本（`NSPasteboard.PasteboardType.string`）。没有纯文本值的图片、文件和其他类型会被忽略。带有 `org.nspasteboard.ConcealedType` 标记的项会跳过，不会写入历史文件，也不会写入日志。
+只保存纯文本（`NSPasteboard.PasteboardType.string`）。没有纯文本值的图片、文件和其他类型会被忽略。带有 `org.nspasteboard.ConcealedType` 标记的项会跳过，不会写入历史文件，也不会写入日志。它们不会进入内存中的列表，因此过滤结果里也不会出现。
 
 The same stored string is not inserted twice. Copying it again updates that row’s time and moves it to the top. A paste performed by this app writes the pasteboard but does not create another history row.
 
 同一段已保存的文字不会插入第二次。再次复制它会更新该行的时间并移到顶部。本应用自己执行的粘贴会写入剪贴板，但不会因此再增加一条历史。
 
-Clear asks for confirmation, then deletes the saved list. It does not clear the system pasteboard.
+Clear asks for confirmation, then deletes the saved list. It does not clear the system pasteboard. It also clears the filter field.
 
-Clear 会先要求确认，然后删除已保存的列表。它不会清空系统剪贴板。
+Clear 会先要求确认，然后删除已保存的列表。它不会清空系统剪贴板。它也会清空过滤框。
+
+## Search / 搜索
+
+The filter reads the in-memory history only. It does not read `history.json` again, and it does not send the query or the saved text anywhere. The query is not written to the history file and is not logged. Opening the panel clears the query. Clearing the field while the panel is open, with the clear button or by deleting the text, restores the full list.
+
+过滤只读取内存中的历史。它不会再次读取 `history.json`，也不会把查询或已保存的文字发送到任何地方。查询不会写入历史文件，也不会写入日志。打开面板会清空查询。面板打开时，用清除按钮或删掉文字来清空输入框，列表会恢复为完整历史。
+
+Match rule / 匹配规则:
+
+- Trim leading and trailing whitespace in the query. If nothing remains, there is no filter: the list is the full history, newest first, still capped at 200.
+- Otherwise an item is shown when the full stored string contains the trimmed query as a substring. The comparison is Foundation `String.range(of:options:locale:)` with the `.caseInsensitive` option and locale `en_US_POSIX`. The Mac's language settings do not change the rule.
+- Latin letters match in either case. The examples `Alpha`, `alpha`, and `ALPHA` match each other.
+- Chinese and other characters that have no case match as a substring of the stored text. A query `会议` matches a stored string that contains `会议`.
+- This is not a fuzzy search, not diacritic-insensitive, and not fullwidth/halfwidth folding. `A` does not match fullwidth `Ａ`.
+- The haystack is the full stored string, the same string paste uses. It is not the 400-character row preview. A keyword that appears only after those 400 characters still matches. Text removed by the 64 KiB UTF-8 cap was never stored, so it cannot match. This change does not alter either cap.
+- Items marked `org.nspasteboard.ConcealedType` are skipped before they are stored, so they are not in the list and do not appear in results.
+- Visible rows stay newest first. If the selected row still matches, it stays selected. If it does not, the first visible row is selected. If nothing matches, the panel shows an empty state and Return does not paste.
+- There is no separate title field. Each row previews the stored plain text.
+
+- 去掉查询首尾的空白。若去掉后为空，则不过滤：列表是完整历史，最新的在前，上限仍是 200。
+- 否则，当完整的已保存字符串包含去掉首尾空白后的查询（子串）时，该条会显示。比较方式是 Foundation 的 `String.range(of:options:locale:)`，选项为 `.caseInsensitive`，locale 为 `en_US_POSIX`。Mac 的语言设置不会改变这条规则。
+- 拉丁字母忽略大小写。示例 `Alpha`、`alpha` 和 `ALPHA` 彼此匹配。
+- 没有大小写的字符（包括中文）按已保存文本的子串匹配。查询 `会议` 能匹配包含 `会议` 的已保存字符串。
+- 这不是模糊搜索，也不忽略变音符号，也不把全角和半角折成同一个字符。`A` 不能匹配全角 `Ａ`。
+- 被搜索的是完整的已保存字符串，也就是粘贴时使用的那一段，不是行上最多 400 个字符的预览。只出现在这 400 个字符之后的关键字仍然能匹配。被 64 KiB UTF-8 上限裁掉的文字从未保存，因此不能匹配。本次改动不改变这两个上限。
+- 带有 `org.nspasteboard.ConcealedType` 的项在保存之前就被跳过，所以它们不在列表里，也不会出现在结果中。
+- 可见行仍然是最新的在前。若当前选中的行仍然匹配，则保持选中。若不匹配，则选中第一条可见行。若没有任何匹配，面板显示空状态，Return 不会粘贴。
+- 没有单独的标题字段。每一行显示的是已保存纯文本的预览。
+
+If a paste fails and the panel opens again to explain why, the current filter is left as it was. The next normal open from the menu bar or Control-Option-V clears it.
+
+若粘贴失败并且面板再次打开以说明原因，当前过滤会保持原样。下一次从菜单栏或 Control-Option-V 正常打开时会清空它。
 
 ## Permissions / 权限
 
@@ -170,19 +202,21 @@ These are design limits, not measured real-Mac timings. No timing run on a physi
 
 - At most 200 items, newest first. A 201st copy drops the oldest.
 - Each stored string is at most 64 KiB of UTF-8, cut on a UTF-8 boundary. The row shows “Shortened · 已截短”. Paste uses the stored text.
-- The panel reads the in-memory array. Opening it does not read `history.json`.
-- The list is a lazy stack of the capped array, so it builds visible rows rather than a new view for every copy. Each row lays out at most the first 400 characters. Paste still uses the full stored string.
+- The panel reads the in-memory array. Opening it does not read `history.json`. Filtering does not read it either.
+- The list is a lazy stack of the capped array, so it builds visible rows rather than a new view for every copy. Each row lays out at most the first 400 characters. Paste still uses the full stored string. The filter compares the full stored string, not that preview.
+- The filter scans that in-memory array on the main thread when the query changes. At the 200-item cap this is a scan of the stored strings, not of the file. No timing on a physical Mac is claimed.
 - The pasteboard is polled every 0.5 seconds (timer tolerance 0.15 seconds). Each tick compares `changeCount`. The plain-text value is read only when the count changes.
 - One paste is one pasteboard write, one activation handoff, a fixed 0.15 second wait, and one Command-V. The wait is a constant, not a tuned measurement.
-- Assumption: at the 200-item cap, opening the panel and pasting stay responsive because neither path scans the file and the row count is bounded. A single very large pasteboard read can still occupy the main thread once, before the stored copy is shortened.
+- Assumption: at the 200-item cap, opening the panel and pasting stay responsive because neither path scans the file and the row count is bounded. Changing the filter scans the stored strings in memory and builds only the matching rows. A single very large pasteboard read can still occupy the main thread once, before the stored copy is shortened.
 
 - 最多 200 条，最新的在前。第 201 次复制会丢掉最旧的一条。
 - 每段保存的文字最多 64 KiB UTF-8，并在 UTF-8 字符边界截断。该行会显示“Shortened · 已截短”。粘贴使用已保存的文字。
-- 面板读取内存中的数组。打开面板不会读取 `history.json`。
-- 列表是这条有上限数组的惰性栈，因此它构建可见行，而不是为每一次复制新建一整个视图树。每一行最多排版前 400 个字符。粘贴仍使用完整的已保存文字。
+- 面板读取内存中的数组。打开面板不会读取 `history.json`。过滤也不会读取它。
+- 列表是这条有上限数组的惰性栈，因此它构建可见行，而不是为每一次复制新建一整个视图树。每一行最多排版前 400 个字符。粘贴仍使用完整的已保存文字。过滤比较的是完整的已保存字符串，而不是这段预览。
+- 查询变化时，过滤在主线程上扫描这个内存数组。在 200 条上限内，扫描的是已保存的字符串，而不是文件。这里不声称在真实 Mac 上测过耗时。
 - 每 0.5 秒轮询一次剪贴板（计时器容差 0.15 秒）。每次只比较 `changeCount`。只有计数变化时才读取纯文本。
 - 一次粘贴是一次剪贴板写入、一次激活交接、固定的 0.15 秒等待，以及一次 Command-V。这个等待是常数，不是调优后的测量值。
-- 假设：在 200 条上限内，打开面板和粘贴仍然轻快，因为这两条路径都不扫描文件，且行数有上限。单次特别大的剪贴板读取仍可能在截短之前占用一次主线程。
+- 假设：在 200 条上限内，打开面板和粘贴仍然轻快，因为这两条路径都不扫描文件，且行数有上限。更改过滤条件时，会在内存中扫描已保存的字符串，并且只构建匹配的行。单次特别大的剪贴板读取仍可能在截短之前占用一次主线程。
 
 ## Continuous integration / 持续集成
 
@@ -192,13 +226,11 @@ These are design limits, not measured real-Mac timings. No timing run on a physi
 
 ## Out of scope / 不在本版本内
 
-- Search, a search field, or a filter
 - Pinned snippets, iCloud, and multi-device sync
 - Windows, Linux, and iOS projects
 - Signing certificates, notarization, Sparkle, Homebrew, and release CI
 - An official product name or mascot
 
-- 搜索、搜索框或过滤
 - 钉住片段、iCloud 和多设备同步
 - Windows、Linux 和 iOS 工程
 - 签名证书、公证、Sparkle、Homebrew 和发布用 CI
