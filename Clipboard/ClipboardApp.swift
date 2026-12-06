@@ -361,9 +361,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// True when the field editor has marked text (for example pinyin that is not committed yet).
+    /// `hasMarkedText()` is on `NSTextInputClient`, which the field editor (`NSTextView`) adopts.
+    /// `NSText` itself does not declare that method.
     private func inputMethodIsComposing(in panel: NSPanel) -> Bool {
-        guard let text = panel.firstResponder as? NSText else { return false }
-        return text.hasMarkedText()
+        guard let client = panel.firstResponder as? NSTextInputClient else { return false }
+        return client.hasMarkedText()
     }
 
     private func moveSelection(_ delta: Int) {
