@@ -10,7 +10,8 @@ enum ClipboardLog {
 }
 
 /// Scale assumptions for this MVP. The panel reads `items` from memory.
-/// Opening it does not read the history file. See README "History design and scale".
+/// Opening it does not read the history file. Search filters this array in memory.
+/// See README "History design and scale" and "Search / 搜索".
 enum ClipboardHistoryLimits {
     static let maxItems = 200
     static let maxUTF8Bytes = 64 * 1024
@@ -261,5 +262,52 @@ final class ClipboardHistoryStore: ObservableObject {
             }
         }
         return result
+    }
+}
+
+/// In-memory filter of saved plain text. Not a search index, account, or network call.
+/// Concealed pasteboard items never reach `ClipboardHistoryStore`, so they cannot match.
+///
+/// Rule (also in README "Search / 搜索"):
+/// - Trim leading and trailing whitespace in the query. Empty after that means no filter.
+/// - Otherwise keep items whose full stored string contains the query as a substring.
+/// - Comparison is `String.range(of:options:locale:)` with `.caseInsensitive` and
+///   locale `en_US_POSIX`, so Latin letters match in either case and the Mac's language
+///   does not change the rule. Chinese and other caseless characters match as a substring
+///   of the stored text. This is not diacritic-insensitive, width-folding, or fuzzy search.
+/// - The 400-character row preview is not the haystack. Paste still uses the stored string.
+enum ClipboardHistorySearch {
+    static let matchLocale = Locale(identifier: "en_US_POSIX")
+
+    static func normalizedQuery(_ query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func isActive(_ query: String) -> Bool {
+        !normalizedQuery(query).isEmpty
+    }
+
+    static func matches(storedText: String, query: String) -> Bool {
+        let needle = normalizedQuery(query)
+        if needle.isEmpty { return true }
+        return storedText.range(
+            of: needle,
+            options: [.caseInsensitive],
+            locale: matchLocale
+        ) != nil
+    }
+
+    /// Preserves newest-first order. Does not read the history file or log any text.
+    static func filtered(_ items: [ClipboardItem], query: String) -> [ClipboardItem] {
+        guard isActive(query) else { return items }
+        return items.filter { matches(storedText: $0.text, query: query) }
+    }
+
+    /// Keep the current row when it is still visible. Otherwise select the first visible row.
+    static func alignedSelection(current: UUID?, in items: [ClipboardItem]) -> UUID? {
+        if let current, items.contains(where: { $0.id == current }) {
+            return current
+        }
+        return items.first?.id
     }
 }

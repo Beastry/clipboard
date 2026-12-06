@@ -101,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentMinSize = NSSize(width: 340, height: 380)
         panel.contentMaxSize = NSSize(width: 520, height: 720)
-        panel.setContentSize(NSSize(width: 400, height: 520))
+        panel.setContentSize(NSSize(width: 400, height: 560))
         panel.delegate = self
         panel.contentViewController = NSHostingController(
             rootView: HistoryPanelView(
@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 },
                 onClear: { [weak self] in
                     self?.store.clear()
+                    self?.session.searchText = ""
                     self?.session.selectedID = nil
                 },
                 onQuit: {
@@ -248,11 +249,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             session.pasteboardWriteFailed = false
             session.settingsOpenFailed = false
             session.confirmingClear = false
+            session.searchText = ""
             session.selectedID = store.items.first?.id
         }
         position(anchor: anchor)
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
+        session.focusSearchToken += 1
     }
 
     private func position(anchor: PanelAnchor) {
@@ -330,6 +333,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             return event
         }
+        // While an input method is composing, Return confirms the candidate and Esc
+        // cancels the composition. Do not paste or close the panel on those keys.
+        if inputMethodIsComposing(in: panel) {
+            return event
+        }
         switch event.keyCode {
         case UInt16(kVK_Escape):
             panel.close()
@@ -348,18 +356,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    private var visibleItems: [ClipboardItem] {
+        ClipboardHistorySearch.filtered(store.items, query: session.searchText)
+    }
+
+    /// True when the field editor has marked text (for example pinyin that is not committed yet).
+    private func inputMethodIsComposing(in panel: NSPanel) -> Bool {
+        guard let text = panel.firstResponder as? NSText else { return false }
+        return text.hasMarkedText()
+    }
+
     private func moveSelection(_ delta: Int) {
-        let items = store.items
-        guard !items.isEmpty else { return }
-        let current = items.firstIndex(where: { $0.id == session.selectedID }) ?? 0
-        let next = min(max(current + delta, 0), items.count - 1)
+        let items = visibleItems
+        guard !items.isEmpty else {
+            session.selectedID = nil
+            return
+        }
+        let next: Int
+        if let current = items.firstIndex(where: { $0.id == session.selectedID }) {
+            next = min(max(current + delta, 0), items.count - 1)
+        } else {
+            next = delta < 0 ? items.count - 1 : 0
+        }
         session.selectedID = items[next].id
     }
 
     private func pasteSelection() {
-        guard let item = store.items.first(where: { $0.id == session.selectedID }) ?? store.items.first else {
+        let items = visibleItems
+        guard let id = ClipboardHistorySearch.alignedSelection(current: session.selectedID, in: items),
+              let item = items.first(where: { $0.id == id }) else {
             return
         }
+        session.selectedID = id
         paste(item)
     }
 
